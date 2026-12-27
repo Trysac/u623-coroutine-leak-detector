@@ -2,25 +2,22 @@
 
 ## Threat model
 
-`io.github.trysac:coroutine-leak-detector` is a pure library without I/O. The main risks are:
+`io.github.trysac:coroutine-leak-detector` is a library without network or file I/O. It runs inside the test JVM and reads debug information about coroutines through `kotlinx-coroutines-debug`. Its declared dependencies are `kotlinx-coroutines-core` and `kotlinx-coroutines-debug` (1.x), `junit-jupiter-api` and, for tests only, `junit-platform-launcher` and `kotlinx-coroutines-test`.
 
-- **Supply chain**: a compromised dependency, Gradle plugin or CI action. Mitigation: standard
-  library only, every plugin and dependency pinned to an exact version in `build.gradle.kts`,
-  every resolved configuration locked in `gradle.lockfile`, the Gradle distribution pinned by its
-  SHA-256, OSV-Scanner over the locked library dependencies and over the whole lockfile in the
-  gates, Dependabot weekly updates, actions pinned by commit SHA, minimal workflow permissions.
-- **Leaked secrets**: tokens committed by mistake. Mitigation: `gitleaks` runs in the local gates
-  and in CI; `.env` files are git-ignored.
-- **Insecure code**: command injection, unsafe deserialization, disabled TLS verification.
-  Mitigation: detekt and the Kotlin compiler with warnings as errors, and the factory's Semgrep
-  rules (`.semgrep/factory-rules.yml`, `nosemgrep` ignored); fix the code instead of silencing it.
-- **Untrusted input**: callers may pass hostile strings. Mitigation: validate input and throw
-  explicit, documented exceptions; never deserialize untrusted bytes with `ObjectInputStream`;
-  never start a shell with untrusted data.
+Defended:
 
-## Publishing
+- Leaks are attributed per test: a baseline is taken before each test, so coroutines that existed before it are not reported.
+- Reports contain only the coroutine name, its state, its sequence value and the first stack frame outside `kotlinx.coroutines`. They do not contain coroutine arguments or results.
+- Error messages are bounded: at most 20 coroutines are listed and each name is cut to 100 characters, which limits the size of logs.
+- The library does not deserialize data, start processes or open connections.
+- The probes are removed after the last holder releases them, so the library does not leave debug instrumentation installed for the rest of the JVM run.
 
-Releases are git tags; publishing to Maven Central needs a namespace account and a signing key,
-which are never stored in the repository.
+Not defended:
 
-To report a vulnerability, see [SECURITY.md](../SECURITY.md).
+- Parallel test execution: the probes see every coroutine of the JVM, so a leak can be reported in a test that did not start it.
+- Dynamic agent loading: the debug probes load a Java agent at run time. The library does not verify it. A JVM that refuses dynamic agent loading makes the probes fail; trust in the JDK and the classpath is assumed.
+- Untrusted coroutine names: a name is copied into the error message after truncation to 100 characters, without escaping line breaks or other control characters.
+- Identifier collisions: leaks are compared with `System.identityHashCode` of each coroutine's `Job`. Two coroutines can share that value, so a leak can be hidden by a collision with the baseline.
+- Slow shutdown: a coroutine that ends after the grace period is reported as a leak, and a coroutine that ends within it is not, so the grace period changes which leaks are seen.
+
+To report a vulnerability, use the repository's security policy and do not open a public issue.

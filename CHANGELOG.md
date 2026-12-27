@@ -9,4 +9,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Add `CoroutineLeakExtension`, `AllowLeaks`, `LeakDetector`, `LeakedCoroutine` and `CoroutineLeakError` to fail JUnit tests that leave coroutines running.
 - Initial project structure from the factory utility template.
