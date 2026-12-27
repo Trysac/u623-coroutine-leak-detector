@@ -1,55 +1,60 @@
 # coroutine-leak-detector
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![CI](https://github.com/Trysac/u623-coroutine-leak-detector/actions/workflows/ci.yml/badge.svg)](https://github.com/Trysac/u623-coroutine-leak-detector/actions/workflows/ci.yml)
+A coroutine left running by one test makes another test fail later, and the report blames the wrong one. coroutine-leak-detector fails a JUnit 5 test when coroutines started inside it are still running at the end, and names where each one was created.
 
-Fails a JUnit test when coroutines started inside it are still running at the end, and names where each one was created
+## Installation
 
-## Problem
+The package is not published to a registry. Install it from the repository:
 
-Describe in two or three sentences the concrete problem this utility solves, who hits it, and what
-they do today without it. Replace this paragraph when the first real feature lands.
-
-## Install
-
-Maven coordinates `io.github.trysac:coroutine-leak-detector`. Until it is published to Maven Central, clone
-this repository next to your project and use it as a Gradle included build:
-
-```kotlin
-// settings.gradle.kts of your project
-includeBuild("../u623-coroutine-leak-detector")
-
-// build.gradle.kts of your project
-dependencies {
-    implementation("io.github.trysac:coroutine-leak-detector")
-}
+```
+git clone https://github.com/Trysac/u623-coroutine-leak-detector
+cd u623-coroutine-leak-detector
+java scripts/Gradle.java publishToMavenLocal
 ```
 
-Requires Java 21 or newer. No dependencies outside the Kotlin standard library.
+The Maven coordinates are `io.github.trysac:coroutine-leak-detector` and the package is `io.github.trysac.coroutine_leak_detector`. It requires Kotlin 2 on Java 21 or newer and kotlinx-coroutines 1.10 or later within 1.x.
 
 ## Usage
 
 ```kotlin
-import io.github.trysac.coroutine_leak_detector.Text
+import io.github.trysac.coroutine_leak_detector.AllowLeaks
+import io.github.trysac.coroutine_leak_detector.CoroutineLeakExtension
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 
-// normalize trims surrounding whitespace and lower-cases the text.
-val name = Text.normalize("  Hello World ") // "hello world"
-
-// Blank input is rejected explicitly instead of returning an empty string.
-Text.normalize("   ") // throws BlankInputException ("input is blank")
+@ExtendWith(CoroutineLeakExtension::class)
+class MyTest {
+    @Test
+    @AllowLeaks("cache-refresh")
+    fun works() {}
+}
 ```
 
-## Documentation
+A test fails with `CoroutineLeakError` when a coroutine started during it is still running at its end. The message has one block per coroutine: its name, its state (such as `SUSPENDED`) and the first creation frame outside `kotlinx.coroutines`. Coroutines that existed before the test are not reported, and `runBlocking` or `runTest` blocks that end normally are never reported. Outside JUnit, `LeakDetector.check { ... }` runs a block and returns the leaked coroutines as a `List<LeakedCoroutine>`.
 
-- [Architecture](docs/ARCHITECTURE.md) and [decisions](docs/decisions/)
-- [Testing](docs/TESTING.md) and [security](docs/SECURITY.md)
-- [Project record](docs/PROJECT.md) and [stack](docs/STACK.md)
-- [Changelog](CHANGELOG.md) and [contributing guide](CONTRIBUTING.md)
+## Public API
+
+- `CoroutineLeakExtension(gracePeriodMillis: Long = 200)`: JUnit 5 extension, registered with `@ExtendWith`. It holds the debug probes for the test class and checks each test. The grace period is the time waited for coroutines that are ending.
+- `@AllowLeaks(vararg value: String)`: on a test method or class, ignores coroutines whose `CoroutineName` is one of the given names. An empty list is refused with `IllegalArgumentException` when the test starts.
+- `LeakDetector.check(gracePeriod: Duration = DEFAULT_GRACE_PERIOD, ignoredNames: Set<String> = emptySet(), block: () -> Unit): List<LeakedCoroutine>`: returns at once when no coroutine is left, otherwise polls until the grace period ends. It throws `IllegalArgumentException` when `gracePeriod` is negative.
+- `LeakDetector.acquire()` and `LeakDetector.release()`: reference-counted holds on the debug probes, for custom harnesses.
+- `LeakedCoroutine(name, state, creationFrame, sequenceNumber)`: `name` is `coroutine#<n>` for an unnamed coroutine; `creationFrame` is null when no frame outside `kotlinx.coroutines` is known.
+- `CoroutineLeakError(leaks)`: an `AssertionError`. Its `leaks` property lists the coroutines and its `code` is `COROUTINE_LEAK`. The message lists at most 20 coroutines, truncates each name to 100 characters and ends with `and N more` when there are more.
+- When the test already failed, the `CoroutineLeakError` is added with `addSuppressed` to that original failure, which stays the reported error.
+
+## JDK flag
+
+The debug probes load a Java agent dynamically. On recent JDKs the JVM may print a warning about a dynamically loaded Java agent. Add `-XX:+EnableDynamicAgentLoading` to the test JVM arguments to silence it, or if a future JDK refuses dynamic agent loading.
+
+## Limits
+
+Tests run in parallel are not supported, because the debug probes see every coroutine of the JVM. Thread leaks, JUnit 4 and Android instrumented tests are not covered. A coroutine that ends after the grace period is still reported. See [the security notes](docs/SECURITY.md) for the threat model.
 
 ## How to verify
 
-Run `make ci` from the repository root. It runs the same gate as the factory and CI, and it must pass before a pull request.
+```
+java scripts/Check.java
+java scripts/Gradle.java test
+```
 
-## License
-
-[MIT](LICENSE) (c) 2026 Miguel Gomez
+The tests use no network.

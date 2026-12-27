@@ -1,16 +1,15 @@
 # coroutine-leak-detector
 
-> Fails a JUnit test when coroutines started inside it are still running at the end, and names where each one was created Kotlin library `io.github.trysac:coroutine-leak-detector`, package
-> `io.github.trysac.coroutine_leak_detector`, MIT licensed, Kotlin 2 on Java >= 21, standard library only.
+> Kotlin library that fails a JUnit 5 test when coroutines started inside it are still running at the end, and names where each one was created. Maven coordinates io.github.trysac:coroutine-leak-detector, package io.github.trysac.coroutine_leak_detector, MIT licensed, Kotlin 2 on Java 21 or newer, depends on kotlinx-coroutines-core and kotlinx-coroutines-debug.
 
 ## Docs
 
-- [README](README.md): problem, install, usage example
-- [AGENTS](AGENTS.md): commands, folder map, conventions, limits
-- [Architecture](docs/ARCHITECTURE.md): shape of the library and its public API
-- [Testing](docs/TESTING.md): how to run and extend the tests
+- [README](README.md): problem, installation, usage example, public API, limits
+- [Architecture](docs/ARCHITECTURE.md): the source files and how the check works
+- [Testing](docs/TESTING.md): the test files and how to run them
+- [Security](docs/SECURITY.md): threat model with defended and undefended cases
+- [Project](docs/PROJECT.md): objective, scope and out of scope
 
 ## Optional
 
 - [Stack](docs/STACK.md): tools used and discarded
-- [Changelog](CHANGELOG.md): release history
